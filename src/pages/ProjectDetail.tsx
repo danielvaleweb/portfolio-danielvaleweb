@@ -58,6 +58,7 @@ export default function ProjectDetail() {
   const [showVideoModal, setShowVideoModal] = useState(false);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const bgMusicRef = useRef<HTMLAudioElement | null>(null);
+  const bgMusicButtonRef = useRef<HTMLButtonElement | null>(null);
   const [isBgMusicPlaying, setIsBgMusicPlaying] = useState(false);
   const [bgMusicBlocked, setBgMusicBlocked] = useState(false);
   const [nextProject, setNextProject] = useState<Project | null>(null);
@@ -485,26 +486,24 @@ export default function ProjectDetail() {
   // Reprodução automática da música de fundo ao abrir a página do projeto
   useEffect(() => {
     const musicUrl = project?.backgroundMusicUrl?.trim();
-    if (!musicUrl) {
-      if (bgMusicRef.current) {
-        bgMusicRef.current.pause();
-        bgMusicRef.current = null;
-      }
+    const audio = bgMusicRef.current;
+
+    if (!musicUrl || !audio) {
       setIsBgMusicPlaying(false);
       setBgMusicBlocked(false);
       return;
     }
 
-    const audio = new Audio(musicUrl);
+    audio.muted = false;
+    audio.volume = 0.7;
     audio.loop = true;
-    audio.volume = 0.5;
-    bgMusicRef.current = audio;
 
     let isCleanedUp = false;
     let unlockListenerAttached = false;
 
     const handlePlay = () => {
       if (!isCleanedUp) {
+        audio.muted = false;
         setIsBgMusicPlaying(true);
         setBgMusicBlocked(false);
       }
@@ -522,13 +521,20 @@ export default function ProjectDetail() {
     const removeUnlockListeners = () => {
       if (!unlockListenerAttached) return;
       unlockListenerAttached = false;
-      window.removeEventListener('pointerdown', tryUnlockPlay);
-      window.removeEventListener('keydown', tryUnlockPlay);
-      window.removeEventListener('touchstart', tryUnlockPlay);
+      window.removeEventListener('click', tryUnlockPlay, true);
+      window.removeEventListener('keydown', tryUnlockPlay, true);
+      window.removeEventListener('touchstart', tryUnlockPlay, true);
     };
 
-    const tryUnlockPlay = () => {
+    const tryUnlockPlay = (e?: Event) => {
       if (isCleanedUp || !bgMusicRef.current) return;
+      // Evita conflito duplo caso o usuário clique diretamente no botão de Play/Pause
+      if (e?.target && bgMusicButtonRef.current?.contains(e.target as Node)) {
+        removeUnlockListeners();
+        return;
+      }
+      bgMusicRef.current.muted = false;
+      bgMusicRef.current.volume = 0.7;
       bgMusicRef.current.play()
         .then(() => {
           removeUnlockListeners();
@@ -536,29 +542,36 @@ export default function ProjectDetail() {
         .catch(() => {});
     };
 
-    audio.play()
-      .then(() => {
-        removeUnlockListeners();
-      })
-      .catch(() => {
-        if (isCleanedUp) return;
-        setBgMusicBlocked(true);
-        unlockListenerAttached = true;
-        window.addEventListener('pointerdown', tryUnlockPlay, { passive: true });
-        window.addEventListener('keydown', tryUnlockPlay, { passive: true });
-        window.addEventListener('touchstart', tryUnlockPlay, { passive: true });
-      });
+    const attemptAutoPlay = () => {
+      if (isCleanedUp || !bgMusicRef.current) return;
+      bgMusicRef.current.muted = false;
+      bgMusicRef.current.volume = 0.7;
+      bgMusicRef.current.play()
+        .then(() => {
+          removeUnlockListeners();
+        })
+        .catch(() => {
+          if (isCleanedUp) return;
+          setBgMusicBlocked(true);
+          if (!unlockListenerAttached) {
+            unlockListenerAttached = true;
+            window.addEventListener('click', tryUnlockPlay, { capture: true, passive: true });
+            window.addEventListener('keydown', tryUnlockPlay, { capture: true, passive: true });
+            window.addEventListener('touchstart', tryUnlockPlay, { capture: true, passive: true });
+          }
+        });
+    };
+
+    attemptAutoPlay();
+    audio.addEventListener('canplaythrough', attemptAutoPlay, { once: true });
 
     return () => {
       isCleanedUp = true;
       removeUnlockListeners();
       audio.removeEventListener('play', handlePlay);
       audio.removeEventListener('pause', handlePause);
+      audio.removeEventListener('canplaythrough', attemptAutoPlay);
       audio.pause();
-      audio.src = '';
-      if (bgMusicRef.current === audio) {
-        bgMusicRef.current = null;
-      }
       setIsBgMusicPlaying(false);
       setBgMusicBlocked(false);
     };
@@ -570,6 +583,8 @@ export default function ProjectDetail() {
     if (!audio.paused) {
       audio.pause();
     } else {
+      audio.muted = false;
+      audio.volume = 0.7;
       audio.play().catch((err) => console.error("Erro ao tocar música de fundo:", err));
     }
   };
@@ -2025,21 +2040,32 @@ export default function ProjectDetail() {
           </div>
         );
       })()}
-      {/* Controle Discreto de Música de Fundo */}
+      {/* Elemento de áudio no DOM e Controle Discreto de Música de Fundo */}
       {project?.backgroundMusicUrl && (
-        <motion.button
-          type="button"
-          onClick={toggleBgMusic}
-          initial={{ opacity: 0, y: 16, scale: 0.9 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.4, delay: 0.2 }}
-          className={`fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-2.5 rounded-full backdrop-blur-xl border shadow-lg transition-all duration-300 cursor-pointer active:scale-95 ${
-            isBgMusicPlaying
-              ? "bg-neutral-900/90 text-white border-white/15 hover:bg-neutral-900"
-              : "bg-white/95 text-neutral-900 border-neutral-200 hover:bg-white"
-          }`}
-          title={isBgMusicPlaying ? "Pausar música de fundo" : "Tocar música de fundo"}
-        >
+        <>
+          <audio
+            ref={bgMusicRef}
+            src={project.backgroundMusicUrl}
+            autoPlay
+            loop
+            playsInline
+            preload="auto"
+            className="hidden"
+          />
+          <motion.button
+            ref={bgMusicButtonRef}
+            type="button"
+            onClick={toggleBgMusic}
+            initial={{ opacity: 0, y: 16, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.4, delay: 0.2 }}
+            className={`fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-2.5 rounded-full backdrop-blur-xl border shadow-lg transition-all duration-300 cursor-pointer active:scale-95 ${
+              isBgMusicPlaying
+                ? "bg-neutral-900/90 text-white border-white/15 hover:bg-neutral-900"
+                : "bg-white/95 text-neutral-900 border-neutral-200 hover:bg-white"
+            }`}
+            title={isBgMusicPlaying ? "Pausar música de fundo" : "Tocar música de fundo"}
+          >
           <span className="relative flex items-center justify-center w-5 h-5">
             {isBgMusicPlaying ? (
               <Volume2 size={16} className="text-emerald-400" />
@@ -2061,7 +2087,8 @@ export default function ProjectDetail() {
               <span className="w-0.5 bg-emerald-400 rounded-full animate-[pulse_1.1s_ease-in-out_infinite] h-1.5" />
             </span>
           )}
-        </motion.button>
+          </motion.button>
+        </>
       )}
     </div>
   );
