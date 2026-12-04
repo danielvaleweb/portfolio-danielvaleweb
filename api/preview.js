@@ -19,8 +19,10 @@ function escapeHtml(str) {
 }
 
 export default async function handler(req, res) {
-  const { id, unlock, isEval } = req.query;
+  const { id, unlock, isEval, foto } = req.query;
   const projectId = id ? String(id).trim() : '';
+  const fotoNum = foto ? parseInt(String(foto), 10) : NaN;
+  const fotoIndex = !isNaN(fotoNum) && fotoNum >= 1 ? fotoNum - 1 : -1;
 
   let title = 'Vídeo Pronto | Daniel Vale';
   let description = 'Assista e baixe a produção em alta resolução.';
@@ -48,10 +50,13 @@ export default async function handler(req, res) {
             : cleanText(fields.description.stringValue, 220);
         }
 
-        if (fields.thumbnail?.stringValue && fields.thumbnail.stringValue.trim() !== '') {
+        const galleryValues = fields.images?.arrayValue?.values || [];
+        if (fotoIndex >= 0 && galleryValues[fotoIndex]?.stringValue) {
+          thumbnail = galleryValues[fotoIndex].stringValue.trim();
+        } else if (fields.thumbnail?.stringValue && fields.thumbnail.stringValue.trim() !== '') {
           thumbnail = fields.thumbnail.stringValue.trim();
-        } else if (fields.images?.arrayValue?.values?.[0]?.stringValue) {
-          thumbnail = fields.images.arrayValue.values[0].stringValue.trim();
+        } else if (galleryValues[0]?.stringValue) {
+          thumbnail = galleryValues[0].stringValue.trim();
         }
 
         version = (fields.updatedAt?.integerValue || fields.createdAt?.integerValue || Date.now()).toString();
@@ -61,15 +66,20 @@ export default async function handler(req, res) {
     }
   }
 
-  const queryParams = unlock ? `?unlock=${encodeURIComponent(unlock)}` : '';
+  const params = new URLSearchParams();
+  if (unlock) params.set('unlock', String(unlock));
+  if (fotoIndex >= 0) params.set('foto', String(fotoIndex + 1));
+
+  const queryString = params.toString() ? `?${params.toString()}` : '';
   const canonicalUrl = isEval === '1'
     ? `https://www.danielvale.com.br/avaliar/${projectId}`
-    : `https://www.danielvale.com.br/projeto/${projectId}${queryParams}`;
+    : `https://www.danielvale.com.br/projeto/${projectId}${queryString}`;
 
-  const directParam = queryParams ? '&direct=1' : '?direct=1';
+  const redirectParams = new URLSearchParams(params);
+  redirectParams.set('direct', '1');
   const redirectUrl = isEval === '1'
     ? `https://www.danielvale.com.br/avaliar/${projectId}?direct=1`
-    : `https://www.danielvale.com.br/projeto/${projectId}${queryParams}${directParam}`;
+    : `https://www.danielvale.com.br/projeto/${projectId}?${redirectParams.toString()}`;
 
   // URL de imagem otimizada para WhatsApp (< 100KB, JPEG 1200x630 com extensão .jpg explícita)
   let ogImageUrl = 'https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&q=80&w=1200&h=630';

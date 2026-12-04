@@ -67,15 +67,29 @@ export default function ProjectDetail() {
   const [showSlideShareTooltip, setShowSlideShareTooltip] = useState(false);
   const [slideCopiedShareLink, setSlideCopiedShareLink] = useState(false);
 
-  const getShareUrl = () => {
+  const getShareUrl = (photoIdx?: number | null) => {
     if (typeof window === 'undefined') return '';
-    return window.location.href;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('direct');
+      if (typeof photoIdx === 'number' && photoIdx >= 0) {
+        url.searchParams.set('foto', String(photoIdx + 1));
+      } else {
+        url.searchParams.delete('foto');
+      }
+      return url.toString();
+    } catch {
+      return window.location.href;
+    }
   };
 
-  const handleShareWhatsApp = () => {
-    const url = getShareUrl();
+  const handleShareWhatsApp = (photoIdx?: number | null) => {
+    const validIdx = typeof photoIdx === 'number' && photoIdx >= 0 ? photoIdx : null;
+    const url = getShareUrl(validIdx);
     const title = project?.title || 'Projeto';
-    const message = `Confira o projeto "${title}":\n${url}`;
+    const message = validIdx !== null
+      ? `Confira esta foto de "${title}":\n${url}`
+      : `Confira o projeto "${title}":\n${url}`;
     const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
     window.open(waUrl, '_blank');
     setShowShareTooltip(false);
@@ -94,7 +108,7 @@ export default function ProjectDetail() {
   };
 
   const handleSlideCopyShareLink = async () => {
-    const url = getShareUrl();
+    const url = getShareUrl(selectedGalleryIndex);
     const ok = await copyToClipboard(url);
     if (ok) {
       setSlideCopiedShareLink(true);
@@ -658,6 +672,20 @@ export default function ProjectDetail() {
   );
 
   const currentPhoto = allGalleryPhotos[activePhotoIndex] || allGalleryPhotos[0] || project?.thumbnail || "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&q=80&w=800";
+
+  // Abre automaticamente a foto compartilhada via parâmetro ?foto=N
+  const initialFotoAppliedRef = useRef<string | null>(null);
+  useEffect(() => {
+    const fotoParam = searchParams.get('foto');
+    if (!fotoParam || allGalleryPhotos.length === 0) return;
+    if (initialFotoAppliedRef.current === `${project?.id}_${fotoParam}`) return;
+
+    const fotoNum = parseInt(fotoParam, 10);
+    if (!isNaN(fotoNum) && fotoNum >= 1 && fotoNum <= allGalleryPhotos.length) {
+      initialFotoAppliedRef.current = `${project?.id}_${fotoParam}`;
+      setSelectedGalleryIndex(fotoNum - 1);
+    }
+  }, [searchParams, project?.id, allGalleryPhotos.length]);
 
   // Slideshow autoplay effect
   useEffect(() => {
@@ -1383,7 +1411,7 @@ export default function ProjectDetail() {
 
               <button
                 type="button"
-                onClick={handleShareWhatsApp}
+                onClick={() => handleShareWhatsApp()}
                 className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-neutral-100 hover:bg-white/10 active:bg-white/15 transition-colors text-left cursor-pointer group"
               >
                 <div className="w-6 h-6 rounded-lg bg-[#25D366]/20 flex items-center justify-center text-[#25D366] group-hover:scale-110 transition-transform">
@@ -1970,7 +1998,7 @@ export default function ProjectDetail() {
                           <button
                             type="button"
                             onClick={() => {
-                              handleShareWhatsApp();
+                              handleShareWhatsApp(selectedGalleryIndex);
                               setShowSlideShareTooltip(false);
                             }}
                             className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-neutral-100 hover:bg-white/10 active:bg-white/15 transition-colors text-left cursor-pointer group"
