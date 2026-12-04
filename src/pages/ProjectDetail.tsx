@@ -2099,15 +2099,11 @@ export default function ProjectDetail() {
             {isBgMusicPlaying ? (
               <Volume2 size={16} className="text-emerald-400" />
             ) : (
-              <VolumeX size={16} className={bgMusicBlocked ? "text-purple-600 animate-pulse" : "text-neutral-500"} />
+              <VolumeX size={16} className="text-neutral-500" />
             )}
           </span>
           <span className="text-xs font-semibold tracking-wide whitespace-nowrap">
-            {isBgMusicPlaying
-              ? "Música tocando"
-              : bgMusicBlocked
-              ? "Toque para ouvir a música"
-              : "Música pausada"}
+            {isBgMusicPlaying ? "Música tocando" : "Música pausada"}
           </span>
           {isBgMusicPlaying && (
             <span className="flex items-end gap-0.5 h-3 ml-0.5">
