@@ -205,13 +205,16 @@ export async function triggerDownload(
     return;
   }
 
-  // Detecção precisa de mobile (iPhone, iPad, iPod, Android)
-  const isMobile = typeof navigator !== 'undefined' && (
-    /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+  // Detecção precisa de mobile e iOS (iPhone, iPad, iPod)
+  const isIOS = typeof navigator !== 'undefined' && (
+    /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (typeof navigator.platform === 'string' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
   );
+  const isMobile = typeof navigator !== 'undefined' && (
+    isIOS || /Android/i.test(navigator.userAgent)
+  );
 
-  // 1. Firebase Storage (Download Direto 100% Garantido no iPhone e Desktop)
+  // 1. Firebase Storage (Download Direto 100% Garantido no iPhone, Android e Desktop)
   if (info.type === 'firebase') {
     const cleanName = suggestedFilename || info.fileName || 'arquivo_alta_resolucao.mp4';
     let directUrl = info.url;
@@ -220,10 +223,12 @@ export async function triggerDownload(
       directUrl += `${sep}response-content-disposition=attachment%3B%20filename%3D"${encodeURIComponent(cleanName)}"`;
     }
 
-    if (isMobile) {
-      // No Mobile (iOS Safari / iPhone / iPad / Android): navega direto para a URL com cabeçalho de anexo.
-      // O iOS Safari aciona a folha/notificação nativa de download ("Deseja baixar...?") salvando no Arquivos/Downloads
-      // sem abrir telas em branco ou ser bloqueado pelo WebKit.
+    const proxyUrl = `/api/download?url=${encodeURIComponent(info.url)}&name=${encodeURIComponent(cleanName)}`;
+
+    if (isIOS) {
+      // No iOS (Safari iPhone/iPad): navega direto para a rota de anexo (/api/download ou Firebase attachment).
+      // O iOS Safari aciona a folha/notificação nativa de download ("Deseja baixar...?") salvando em Arquivos/Downloads
+      // sem abrir nova guia.
       if (onProgress) {
         onProgress(30);
         await new Promise((r) => setTimeout(r, 120));
@@ -235,8 +240,7 @@ export async function triggerDownload(
       return;
     }
 
-    // No Desktop: tenta streaming com progresso real via Blob, com fallback para rota /api/download ou link direto
-    const proxyUrl = `/api/download?url=${encodeURIComponent(info.url)}&name=${encodeURIComponent(cleanName)}`;
+    // No Desktop, Android e modo mobile: tenta streaming com progresso real via Blob (download automático sem abrir nova guia)
     try {
       await streamFetchBlob(info.url, cleanName, onProgress);
       return;
@@ -248,6 +252,10 @@ export async function triggerDownload(
       } catch (proxyErr) {
         console.warn('Fallback para navegação da rota de download:', proxyErr);
         if (onProgress) onProgress(100);
+        if (isMobile) {
+          window.location.assign(directUrl);
+          return;
+        }
         const a = document.createElement('a');
         a.href = directUrl;
         a.setAttribute('download', cleanName);
@@ -289,7 +297,7 @@ export async function triggerDownload(
   }
 
   // 3. Outros arquivos diretos (imagens, vídeos, etc.)
-  if (isMobile) {
+  if (isIOS) {
     if (onProgress) {
       onProgress(30);
       await new Promise((r) => setTimeout(r, 120));
@@ -305,7 +313,7 @@ export async function triggerDownload(
     return;
   }
 
-  // No PC: tentativa via fetch/blob
+  // No PC, Android e modo mobile: tentativa via fetch/blob com progresso real
   try {
     await streamFetchBlob(info.url, suggestedFilename || 'arquivo', onProgress);
   } catch {
@@ -315,6 +323,10 @@ export async function triggerDownload(
       await streamFetchBlob(proxyUrl, fallbackName, onProgress);
     } catch {
       if (onProgress) onProgress(100);
+      if (isMobile) {
+        window.location.assign(proxyUrl);
+        return;
+      }
       const a = document.createElement('a');
       a.href = info.url;
       a.setAttribute('download', fallbackName);
