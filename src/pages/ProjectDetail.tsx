@@ -503,9 +503,10 @@ export default function ProjectDetail() {
 
     const handlePlay = () => {
       if (!isCleanedUp) {
-        audio.muted = false;
-        setIsBgMusicPlaying(true);
-        setBgMusicBlocked(false);
+        setIsBgMusicPlaying(!audio.muted);
+        if (!audio.muted) {
+          setBgMusicBlocked(false);
+        }
       }
     };
 
@@ -515,15 +516,27 @@ export default function ProjectDetail() {
       }
     };
 
+    const handleVolumeChange = () => {
+      if (!isCleanedUp) {
+        setIsBgMusicPlaying(!audio.paused && !audio.muted);
+        if (!audio.paused && !audio.muted) {
+          setBgMusicBlocked(false);
+        }
+      }
+    };
+
     audio.addEventListener('play', handlePlay);
     audio.addEventListener('pause', handlePause);
+    audio.addEventListener('volumechange', handleVolumeChange);
 
     const removeUnlockListeners = () => {
       if (!unlockListenerAttached) return;
       unlockListenerAttached = false;
+      window.removeEventListener('pointerdown', tryUnlockPlay, true);
+      window.removeEventListener('touchstart', tryUnlockPlay, true);
+      window.removeEventListener('touchend', tryUnlockPlay, true);
       window.removeEventListener('click', tryUnlockPlay, true);
       window.removeEventListener('keydown', tryUnlockPlay, true);
-      window.removeEventListener('touchstart', tryUnlockPlay, true);
     };
 
     const tryUnlockPlay = (e?: Event) => {
@@ -537,6 +550,8 @@ export default function ProjectDetail() {
       bgMusicRef.current.volume = 0.7;
       bgMusicRef.current.play()
         .then(() => {
+          setIsBgMusicPlaying(true);
+          setBgMusicBlocked(false);
           removeUnlockListeners();
         })
         .catch(() => {});
@@ -548,16 +563,24 @@ export default function ProjectDetail() {
       bgMusicRef.current.volume = 0.7;
       bgMusicRef.current.play()
         .then(() => {
+          setIsBgMusicPlaying(true);
+          setBgMusicBlocked(false);
           removeUnlockListeners();
         })
         .catch(() => {
-          if (isCleanedUp) return;
+          if (isCleanedUp || !bgMusicRef.current) return;
+          // Fallback: inicia rodando mutado para pré-carregar e desmuta no primeiro toque/clique
+          bgMusicRef.current.muted = true;
+          bgMusicRef.current.play().catch(() => {});
+          setIsBgMusicPlaying(false);
           setBgMusicBlocked(true);
           if (!unlockListenerAttached) {
             unlockListenerAttached = true;
+            window.addEventListener('pointerdown', tryUnlockPlay, { capture: true, passive: true });
+            window.addEventListener('touchstart', tryUnlockPlay, { capture: true, passive: true });
+            window.addEventListener('touchend', tryUnlockPlay, { capture: true, passive: true });
             window.addEventListener('click', tryUnlockPlay, { capture: true, passive: true });
             window.addEventListener('keydown', tryUnlockPlay, { capture: true, passive: true });
-            window.addEventListener('touchstart', tryUnlockPlay, { capture: true, passive: true });
           }
         });
     };
@@ -570,6 +593,7 @@ export default function ProjectDetail() {
       removeUnlockListeners();
       audio.removeEventListener('play', handlePlay);
       audio.removeEventListener('pause', handlePause);
+      audio.removeEventListener('volumechange', handleVolumeChange);
       audio.removeEventListener('canplaythrough', attemptAutoPlay);
       audio.pause();
       setIsBgMusicPlaying(false);
@@ -580,12 +604,17 @@ export default function ProjectDetail() {
   const toggleBgMusic = () => {
     const audio = bgMusicRef.current;
     if (!audio) return;
-    if (!audio.paused) {
+    if (!audio.paused && !audio.muted) {
       audio.pause();
     } else {
       audio.muted = false;
       audio.volume = 0.7;
-      audio.play().catch((err) => console.error("Erro ao tocar música de fundo:", err));
+      audio.play()
+        .then(() => {
+          setIsBgMusicPlaying(true);
+          setBgMusicBlocked(false);
+        })
+        .catch((err) => console.error("Erro ao tocar música de fundo:", err));
     }
   };
 
@@ -2077,7 +2106,7 @@ export default function ProjectDetail() {
             {isBgMusicPlaying
               ? "Música tocando"
               : bgMusicBlocked
-              ? "Tocar música"
+              ? "Toque para ouvir a música"
               : "Música pausada"}
           </span>
           {isBgMusicPlaying && (
