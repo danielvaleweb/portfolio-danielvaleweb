@@ -83,13 +83,13 @@ export default async function handler(req, res) {
   }
 
   // PRÉ-AQUECIMENTO: esquenta o cache da CDN em paralelo enquanto monta a resposta.
-  // Quando o scraper do WhatsApp fizer a requisição da imagem milissegundos após ler a tag,
-  // a imagem já estará 100% pronta e em cache, respondendo instantaneamente.
+  // Quando o scraper do WhatsApp fizer a requisição da imagem logo após ler a tag,
+  // a imagem já estará pronta e em cache, respondendo instantaneamente.
   if (ogImageUrl.startsWith('https://wsrv.nl')) {
     try {
       await Promise.race([
         fetch(ogImageUrl),
-        new Promise(resolve => setTimeout(resolve, 1200))
+        new Promise(resolve => setTimeout(resolve, 2500))
       ]);
     } catch {
       // Timeout do aquecimento não trava a resposta
@@ -98,6 +98,8 @@ export default async function handler(req, res) {
 
   const safeTitle = escapeHtml(title);
   const safeDesc = escapeHtml(cleanText(description, 200));
+  const safeCanonicalUrl = escapeHtml(canonicalUrl);
+  const safeOgImageUrl = escapeHtml(ogImageUrl);
 
   const html = `<!DOCTYPE html>
 <html lang="pt-BR" prefix="og: http://ogp.me/ns#">
@@ -109,32 +111,33 @@ export default async function handler(req, res) {
   <!-- Open Graph para WhatsApp, Facebook, LinkedIn, etc. -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Daniel Vale | Videomaker">
-  <meta property="og:url" content="${canonicalUrl}">
+  <meta property="og:url" content="${safeCanonicalUrl}">
   <meta property="og:title" content="${safeTitle}">
   <meta property="og:description" content="${safeDesc}">
   
   <!-- Imagem Otimizada para WhatsApp (< 100KB, JPEG 1200x630 com extensão .jpg) -->
-  <meta property="og:image" content="${ogImageUrl}">
-  <meta property="og:image:secure_url" content="${ogImageUrl}">
+  <meta property="og:image" content="${safeOgImageUrl}">
+  <meta property="og:image:secure_url" content="${safeOgImageUrl}">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="${safeTitle}">
-  <link rel="image_src" href="${ogImageUrl}">
-  <meta itemprop="image" content="${ogImageUrl}">
+  <link rel="image_src" href="${safeOgImageUrl}">
+  <meta itemprop="image" content="${safeOgImageUrl}">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${safeTitle}">
   <meta name="twitter:description" content="${safeDesc}">
-  <meta name="twitter:image" content="${ogImageUrl}">
-
-  <!-- Redireciona humanos instantaneamente -->
-  <meta http-equiv="refresh" content="0; url=${redirectUrl}">
+  <meta name="twitter:image" content="${safeOgImageUrl}">
 </head>
 <body style="background:#000;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
   <p>Carregando projeto...</p>
-  <script>window.location.replace("${redirectUrl}");</script>
+  <script>
+    if (!/WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|LinkedInBot|Slackbot|Discordbot|Pinterest|Googlebot/i.test(navigator.userAgent)) {
+      window.location.replace(${JSON.stringify(redirectUrl)});
+    }
+  </script>
 </body>
 </html>`;
 

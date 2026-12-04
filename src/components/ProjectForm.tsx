@@ -404,7 +404,7 @@ export default function ProjectForm({ project, initialCategory, onSave, onCancel
 
     const metadata = {
       contentType: file.type || (fieldName === 'downloadUrl' ? 'video/mp4' : fieldName === 'backgroundMusicUrl' ? 'audio/mpeg' : 'application/octet-stream'),
-      contentDisposition: fieldName === 'backgroundMusicUrl'
+      contentDisposition: (fieldName === 'backgroundMusicUrl' || fieldName === 'thumbnail')
         ? `inline; filename="${cleanFileName}"`
         : `attachment; filename="${cleanFileName}"`,
       customMetadata: {
