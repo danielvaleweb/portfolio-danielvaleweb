@@ -2,7 +2,7 @@ import { ref, uploadBytesResumable, getDownloadURL, listAll } from "firebase/sto
 import { storage } from "../firebase";
 import React, { useState, useEffect, useRef } from 'react';
 import { Project, Client } from '../types';
-import { ArrowLeft, Save, X, Image as ImageIcon, Video, Tag, Upload, Link, User, Trash2, Loader, CheckCircle2, Check, Globe, EyeOff, DollarSign, Cloud, HardDrive, FileVideo } from 'lucide-react';
+import { ArrowLeft, Save, X, Image as ImageIcon, Video, Tag, Upload, Link, User, Trash2, Loader, CheckCircle2, Check, Globe, EyeOff, DollarSign, Cloud, HardDrive, FileVideo, Music } from 'lucide-react';
 import { getClients, updateProject, getProjectFinancialTransaction, uploadDataUrlToStorage, getProjectStorageFolder, deleteFileFromFirebaseStorage, saveProjectMetadataToStorage } from '../utils/storage';
 import { parseDownloadUrl } from '../utils/downloadHelper';
 import { compressImageToDataUrl, dataUrlToBlob, saveGalleryToIndexedDB, getGalleryFromIndexedDB } from '../utils/imageStorage';
@@ -98,6 +98,7 @@ export default function ProjectForm({ project, initialCategory, onSave, onCancel
       category: initialCategory || 'Imobiliário',
       thumbnail: '',
       videoUrl: '',
+      backgroundMusicUrl: '',
       description: '',
       tags: [],
       clientId: '',
@@ -204,6 +205,7 @@ export default function ProjectForm({ project, initialCategory, onSave, onCancel
   const [tagInput, setTagInput] = useState('');
   const thumbnailInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
+  const musicInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const [uploadingGallery, setUploadingGallery] = useState(false);
@@ -220,7 +222,7 @@ export default function ProjectForm({ project, initialCategory, onSave, onCancel
   }
   const [uploadingGalleryItems, setUploadingGalleryItems] = useState<UploadingGalleryItem[]>([]);
 
-  const [uploading, setUploading] = useState<'thumbnail' | 'videoUrl' | 'downloadUrl' | null>(null);
+  const [uploading, setUploading] = useState<'thumbnail' | 'videoUrl' | 'downloadUrl' | 'backgroundMusicUrl' | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
 
   const updateItemProgress = (id: string, progress: number, status: 'uploading' | 'done' | 'error' = 'uploading', finalUrl?: string) => {
@@ -388,7 +390,7 @@ export default function ProjectForm({ project, initialCategory, onSave, onCancel
     });
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, fieldName: 'thumbnail' | 'videoUrl' | 'downloadUrl') => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, fieldName: 'thumbnail' | 'videoUrl' | 'downloadUrl' | 'backgroundMusicUrl') => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -397,12 +399,14 @@ export default function ProjectForm({ project, initialCategory, onSave, onCancel
     setUploadProgress(0);
 
     const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const prefix = fieldName === 'thumbnail' ? 'thumb' : fieldName === 'videoUrl' ? 'video' : 'download';
+    const prefix = fieldName === 'thumbnail' ? 'thumb' : fieldName === 'videoUrl' ? 'video' : fieldName === 'backgroundMusicUrl' ? 'music' : 'download';
     const storageRef = ref(storage, `${projectFolder}/${prefix}_${Date.now()}_${cleanFileName}`);
 
     const metadata = {
-      contentType: file.type || (fieldName === 'downloadUrl' ? 'video/mp4' : 'application/octet-stream'),
-      contentDisposition: `attachment; filename="${cleanFileName}"`,
+      contentType: file.type || (fieldName === 'downloadUrl' ? 'video/mp4' : fieldName === 'backgroundMusicUrl' ? 'audio/mpeg' : 'application/octet-stream'),
+      contentDisposition: fieldName === 'backgroundMusicUrl'
+        ? `inline; filename="${cleanFileName}"`
+        : `attachment; filename="${cleanFileName}"`,
       customMetadata: {
         originalName: file.name,
         uploadedAt: new Date().toISOString()
@@ -449,6 +453,7 @@ export default function ProjectForm({ project, initialCategory, onSave, onCancel
           const fieldLabels: Record<string, string> = {
             videoUrl: 'Vídeo',
             thumbnail: 'Capa',
+            backgroundMusicUrl: 'Música de fundo',
             downloadUrl: 'Arquivo de download'
           };
           setUploadSuccessToast(`${fieldLabels[fieldName] || 'Arquivo'} salvo com sucesso na pasta do projeto e atualizado no site!`);
@@ -456,6 +461,7 @@ export default function ProjectForm({ project, initialCategory, onSave, onCancel
 
           if (fieldName === 'videoUrl' && videoInputRef.current) videoInputRef.current.value = '';
           if (fieldName === 'thumbnail' && thumbnailInputRef.current) thumbnailInputRef.current.value = '';
+          if (fieldName === 'backgroundMusicUrl' && musicInputRef.current) musicInputRef.current.value = '';
           if (fieldName === 'downloadUrl' && fileInputRef.current) fileInputRef.current.value = '';
 
           setUploading(null);
@@ -542,6 +548,7 @@ export default function ProjectForm({ project, initialCategory, onSave, onCancel
         showClientInfo: formData.clientId ? Boolean(formData.showClientInfo) : false,
         showDescription: formData.showDescription !== false,
         videoUrl: formData.videoUrl?.trim() || '',
+        backgroundMusicUrl: formData.backgroundMusicUrl?.trim() || '',
         description: formData.description?.trim() || '',
       };
 
@@ -556,6 +563,7 @@ export default function ProjectForm({ project, initialCategory, onSave, onCancel
           thumbnail: finalData.thumbnail,
           title: cleanTitle,
           videoUrl: finalData.videoUrl,
+          backgroundMusicUrl: finalData.backgroundMusicUrl,
           downloadUrl: finalData.downloadUrl,
           description: finalData.description,
           storageFolder: projectFolder,
@@ -840,6 +848,72 @@ export default function ProjectForm({ project, initialCategory, onSave, onCancel
               </button>
             </div>
           </div>
+
+          {/* Música de Fundo (Exibida na categoria Fotos) */}
+          {formData.category === 'Fotos' && (
+            <div className="space-y-3 md:col-span-2 border border-purple-200/70 dark:border-purple-500/20 bg-purple-50/40 dark:bg-purple-950/10 rounded-2xl p-5">
+              <label className="text-[13px] font-bold text-gray-700 dark:text-[#ccc] uppercase tracking-wider flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <Music size={15} className="text-purple-600 dark:text-purple-400" />
+                  Música de Fundo
+                </span>
+                <span className="text-[11px] text-purple-600 dark:text-purple-400 font-medium normal-case tracking-normal">
+                  Toca automaticamente ao abrir a página do projeto
+                </span>
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="file"
+                  ref={musicInputRef}
+                  className="hidden"
+                  accept="audio/*"
+                  onChange={(e) => handleFileUpload(e, 'backgroundMusicUrl')}
+                />
+                <input
+                  type="url"
+                  name="backgroundMusicUrl"
+                  value={formData.backgroundMusicUrl || ''}
+                  onChange={handleChange}
+                  className="w-full bg-white dark:bg-[#1a1a1a] border border-gray-300 dark:border-[#222] text-gray-900 dark:text-white rounded-xl px-4 py-3 focus:outline-none focus:border-purple-400 dark:focus:border-purple-500 transition-colors"
+                  placeholder="https://... (MP3, WAV, OGG) ou envie do computador"
+                />
+                <div className="flex gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => musicInputRef.current?.click()}
+                    disabled={uploading === 'backgroundMusicUrl'}
+                    className="bg-gray-100 hover:bg-gray-200 dark:bg-[#222] dark:hover:bg-[#333] border border-gray-300 dark:border-[#333] text-gray-900 dark:text-white px-5 py-3 rounded-xl font-bold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                  >
+                    {uploading === 'backgroundMusicUrl' ? (
+                      <><Loader size={16} className="animate-spin" /> {Math.round(uploadProgress)}%</>
+                    ) : (
+                      <><Upload size={16} /> {t[lang].upload || 'Upload'}</>
+                    )}
+                  </button>
+                  {formData.backgroundMusicUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, backgroundMusicUrl: '' }))}
+                      title="Remover música de fundo"
+                      className="bg-red-50 hover:bg-red-100 dark:bg-red-950/30 dark:hover:bg-red-900/40 border border-red-200 dark:border-red-800/40 text-red-600 dark:text-red-400 px-3.5 py-3 rounded-xl transition-colors flex items-center justify-center cursor-pointer"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {formData.backgroundMusicUrl && (
+                <div className="pt-1">
+                  <audio
+                    controls
+                    src={formData.backgroundMusicUrl}
+                    className="w-full h-10 rounded-lg"
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Galeria de Fotos do Imóvel */}
           <div className="space-y-4 md:col-span-2 border border-gray-200 dark:border-[#1f1f1f] bg-gray-50 dark:bg-[#161616] rounded-2xl p-6">

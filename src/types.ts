@@ -8,6 +8,7 @@ export interface Project {
   downloadUrl?: string;
   isPhotoGallery?: boolean;
   images?: string[];
+  backgroundMusicUrl?: string;
   tags?: string[];
   isFavorite?: boolean;
   visibility?: 'public' | 'unlisted';

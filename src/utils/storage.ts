@@ -452,6 +452,7 @@ function mapFirestoreProject(docId: string, data: any): Project {
     category: data.category || "portfolio",
     thumbnail: data.thumbnail || data.horizontalThumb || data.backdropUrl || data.verticalPoster || "",
     videoUrl: data.videoUrl || data.trailerUrl || "",
+    backgroundMusicUrl: data.backgroundMusicUrl || "",
     description: data.description || data.synopsis || "",
     downloadUrl: data.downloadUrl || "",
     storageFolder: data.storageFolder || "",
@@ -1006,6 +1007,7 @@ export async function saveProjectMetadataToStorage(project: Project): Promise<vo
       files: {
         thumbnail: project.thumbnail || '',
         videoUrl: project.videoUrl || '',
+        backgroundMusicUrl: project.backgroundMusicUrl || '',
         downloadUrl: project.downloadUrl || '',
         galleryCount: (project.images || []).length,
         images: project.images || []
@@ -2060,6 +2062,9 @@ if (typeof window !== "undefined") {
             }
             if (lp.price !== undefined && item.price === undefined) {
               item.price = lp.price;
+            }
+            if (lp.backgroundMusicUrl && !item.backgroundMusicUrl) {
+              item.backgroundMusicUrl = lp.backgroundMusicUrl;
             }
           }
           // Prioridade garantida à visibilidade explícita salva localmente

@@ -6,7 +6,7 @@ import { getGalleryFromIndexedDB } from "../utils/imageStorage";
 import { motion, AnimatePresence } from "motion/react";
 import CustomVideoPlayer from "../components/CustomVideoPlayer";
 import GlareHover from "../components/GlareHover";
-import { ArrowLeft, Download, Lock, Unlock, CheckCircle2, Film, Star, Play, Pause, Calendar, Award, Compass, X, ChevronLeft, ChevronRight, HelpCircle, User, Phone, Instagram, MessageCircle, Mail, Image as ImageIcon, Maximize2, Share2, Check, Link2 } from "lucide-react";
+import { ArrowLeft, Download, Lock, Unlock, CheckCircle2, Film, Star, Play, Pause, Calendar, Award, Compass, X, ChevronLeft, ChevronRight, HelpCircle, User, Phone, Instagram, MessageCircle, Mail, Image as ImageIcon, Maximize2, Share2, Check, Link2, Music, Volume2, VolumeX } from "lucide-react";
 import { triggerDownload } from "../utils/downloadHelper";
 
 const copyToClipboard = async (text: string): Promise<boolean> => {
@@ -57,6 +57,9 @@ export default function ProjectDetail() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [showVideoModal, setShowVideoModal] = useState(false);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const bgMusicRef = useRef<HTMLAudioElement | null>(null);
+  const [isBgMusicPlaying, setIsBgMusicPlaying] = useState(false);
+  const [bgMusicBlocked, setBgMusicBlocked] = useState(false);
   const [nextProject, setNextProject] = useState<Project | null>(null);
   const [showShareTooltip, setShowShareTooltip] = useState(false);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
@@ -366,6 +369,7 @@ export default function ProjectDetail() {
           if (!localFound ||
               (remoteFound.updatedAt && (!localFound.updatedAt || remoteFound.updatedAt > localFound.updatedAt)) ||
               remoteFound.videoUrl !== localFound.videoUrl ||
+              remoteFound.backgroundMusicUrl !== localFound.backgroundMusicUrl ||
               remoteFound.thumbnail !== localFound.thumbnail ||
               remoteFound.downloadUrl !== localFound.downloadUrl ||
               remoteFound.title !== localFound.title ||
@@ -477,6 +481,98 @@ export default function ProjectDetail() {
       }
     };
   }, []);
+
+  // Reprodução automática da música de fundo ao abrir a página do projeto
+  useEffect(() => {
+    const musicUrl = project?.backgroundMusicUrl?.trim();
+    if (!musicUrl) {
+      if (bgMusicRef.current) {
+        bgMusicRef.current.pause();
+        bgMusicRef.current = null;
+      }
+      setIsBgMusicPlaying(false);
+      setBgMusicBlocked(false);
+      return;
+    }
+
+    const audio = new Audio(musicUrl);
+    audio.loop = true;
+    audio.volume = 0.5;
+    bgMusicRef.current = audio;
+
+    let isCleanedUp = false;
+    let unlockListenerAttached = false;
+
+    const handlePlay = () => {
+      if (!isCleanedUp) {
+        setIsBgMusicPlaying(true);
+        setBgMusicBlocked(false);
+      }
+    };
+
+    const handlePause = () => {
+      if (!isCleanedUp) {
+        setIsBgMusicPlaying(false);
+      }
+    };
+
+    audio.addEventListener('play', handlePlay);
+    audio.addEventListener('pause', handlePause);
+
+    const removeUnlockListeners = () => {
+      if (!unlockListenerAttached) return;
+      unlockListenerAttached = false;
+      window.removeEventListener('pointerdown', tryUnlockPlay);
+      window.removeEventListener('keydown', tryUnlockPlay);
+      window.removeEventListener('touchstart', tryUnlockPlay);
+    };
+
+    const tryUnlockPlay = () => {
+      if (isCleanedUp || !bgMusicRef.current) return;
+      bgMusicRef.current.play()
+        .then(() => {
+          removeUnlockListeners();
+        })
+        .catch(() => {});
+    };
+
+    audio.play()
+      .then(() => {
+        removeUnlockListeners();
+      })
+      .catch(() => {
+        if (isCleanedUp) return;
+        setBgMusicBlocked(true);
+        unlockListenerAttached = true;
+        window.addEventListener('pointerdown', tryUnlockPlay, { passive: true });
+        window.addEventListener('keydown', tryUnlockPlay, { passive: true });
+        window.addEventListener('touchstart', tryUnlockPlay, { passive: true });
+      });
+
+    return () => {
+      isCleanedUp = true;
+      removeUnlockListeners();
+      audio.removeEventListener('play', handlePlay);
+      audio.removeEventListener('pause', handlePause);
+      audio.pause();
+      audio.src = '';
+      if (bgMusicRef.current === audio) {
+        bgMusicRef.current = null;
+      }
+      setIsBgMusicPlaying(false);
+      setBgMusicBlocked(false);
+    };
+  }, [project?.id, project?.backgroundMusicUrl]);
+
+  const toggleBgMusic = () => {
+    const audio = bgMusicRef.current;
+    if (!audio) return;
+    if (!audio.paused) {
+      audio.pause();
+    } else {
+      audio.play().catch((err) => console.error("Erro ao tocar música de fundo:", err));
+    }
+  };
 
   useEffect(() => {
     if (isPlaying) {
@@ -845,35 +941,31 @@ export default function ProjectDetail() {
 
   const renderDescriptionCard = () => {
     if (!isDescriptionVisible) return null;
+    const paragraphs = (project.description || '')
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
     return (
       <motion.div
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="bg-[#FDFDFD] rounded-3xl p-8 border border-neutral-200/60 shadow-sm"
+        className="bg-[#FDFDFD] rounded-3xl p-5 sm:p-6 border border-neutral-200/60 shadow-sm"
       >
-        <h3 className="text-lg font-bold tracking-tight text-neutral-900 mb-4 flex items-center gap-2">
+        <h3 className="text-lg font-bold tracking-tight text-neutral-900 mb-2.5 flex items-center gap-2">
           <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-neutral-100 text-neutral-800">
             <Film size={14} />
           </span>
           Sobre a Produção
         </h3>
 
-        <div className="prose prose-neutral max-w-none">
-          <p className="text-neutral-600 text-sm font-light leading-relaxed whitespace-pre-line">
-            {project.description}
-          </p>
-        </div>
-
-        <div className="mt-6 pt-6 border-t border-neutral-100 flex items-center gap-4 text-xs text-neutral-400">
-          <div className="flex items-center gap-1">
-            <Calendar size={13} className="text-neutral-500" />
-            <span>Portfólio Oficial</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <Award size={13} className="text-neutral-500" />
-            <span>Direção e Edição</span>
-          </div>
+        <div className="space-y-1.5 text-neutral-600 text-sm font-light leading-snug">
+          {paragraphs.map((paragraph, idx) => (
+            <p key={idx} className="m-0">
+              {paragraph}
+            </p>
+          ))}
         </div>
       </motion.div>
     );
@@ -960,7 +1052,7 @@ export default function ProjectDetail() {
         disabled={unlockAnimationPhase !== 'idle' && unlockAnimationPhase !== 'unlocked'}
         onClick={() => {
           if (unlockAnimationPhase !== 'idle' && unlockAnimationPhase !== 'unlocked') return;
-          if (isFinalUnlocked || !project.downloadCode) {
+          if (isPhotoProject || isFinalUnlocked || !project.downloadCode) {
             handleDirectDownload(project.downloadUrl || (isPhotoProject ? (allGalleryPhotos[0] || project.thumbnail) : project.videoUrl) || '');
           } else {
             setShowDownloadModal(true);
@@ -1329,6 +1421,13 @@ export default function ProjectDetail() {
             </div>
           )}
 
+          {/* Sinopse do Projeto de Fotos (Abaixo do título, mesma largura da galeria e acima dela) */}
+          {isDescriptionVisible && (
+            <div className="w-full mb-8">
+              {renderDescriptionCard()}
+            </div>
+          )}
+
           {/* Mosaico de Fotos em Toda a Página (3 por linha) */}
           {allGalleryPhotos.length > 0 ? (
             <div className="w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 md:gap-2.5">
@@ -1375,11 +1474,10 @@ export default function ProjectDetail() {
             </div>
           )}
 
-          {/* Seção Inferior: Informações do Cliente, Sinopse e Avaliação (Aparecem apenas se preenchidas) */}
-          {(Boolean(client && project.showClientInfo !== false) || isDescriptionVisible || Boolean(evaluation)) && (
+          {/* Seção Inferior: Informações do Cliente e Avaliação (Aparecem apenas se preenchidas) */}
+          {(Boolean(client && project.showClientInfo !== false) || Boolean(evaluation)) && (
             <div className="mt-16 max-w-4xl mx-auto space-y-8">
               {client && project.showClientInfo !== false && renderClientCard()}
-              {isDescriptionVisible && renderDescriptionCard()}
               {evaluation && renderEvaluationCard()}
             </div>
           )}
@@ -1591,7 +1689,7 @@ export default function ProjectDetail() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4"
+            className="fixed inset-0 z-[600] flex items-center justify-center bg-black/60 p-4"
           >
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
@@ -1737,33 +1835,62 @@ export default function ProjectDetail() {
               </div>
               {/* Ações dentro do Slide: Download, Compartilhar e Fechar */}
               <div className="flex items-center gap-2.5">
-                {/* Botão de Download */}
-                {project.allowDownload !== false && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (unlockAnimationPhase !== 'idle' && unlockAnimationPhase !== 'unlocked') return;
-                      if (isFinalUnlocked || !project.downloadCode) {
-                        const currentImg = activeList[selectedGalleryIndex];
-                        const cleanTitle = (project.title || 'foto').replace(/[/\\?%*:|"<>]/g, '_');
-                        handleDirectDownload(currentImg, `${cleanTitle}_foto_${selectedGalleryIndex + 1}.jpg`);
-                      } else {
-                        setShowDownloadModal(true);
-                        setDownloadCodeInput('');
-                        setDownloadError('');
-                      }
-                    }}
-                    disabled={isDownloading}
-                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white flex items-center justify-center transition-all cursor-pointer shadow-sm"
-                    title="Baixar esta foto"
-                  >
-                    {isDownloading ? (
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <Download size={18} />
-                    )}
-                  </button>
-                )}
+                {/* Botão de Download direto da foto (sem pedir código) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const currentImg = activeList[selectedGalleryIndex];
+                    const cleanTitle = (project.title || 'foto').replace(/[/\\?%*:|"<>]/g, '_');
+                    handleDirectDownload(currentImg, `${cleanTitle}_foto_${selectedGalleryIndex + 1}.jpg`);
+                  }}
+                  disabled={isDownloading}
+                  className={`h-10 rounded-full flex items-center justify-center gap-2 transition-all duration-300 cursor-pointer shadow-sm ${
+                    isDownloadCompleted
+                      ? 'px-3.5 bg-white text-[#52C31A] border border-[#4AC80B]'
+                      : isDownloading
+                      ? 'px-3.5 bg-[#52C31A] text-white border border-[#4AC80B]'
+                      : 'w-10 bg-white/10 hover:bg-[#52C31A] active:scale-95 text-white'
+                  }`}
+                  title={
+                    isDownloadCompleted
+                      ? 'Download Concluído!'
+                      : isDownloading
+                      ? `Baixando... ${downloadPercent ?? 0}%`
+                      : 'Baixar esta foto'
+                  }
+                >
+                  {isDownloadCompleted ? (
+                    <>
+                      <Check size={16} strokeWidth={3} />
+                      <span className="text-xs font-bold whitespace-nowrap">Salvo!</span>
+                    </>
+                  ) : isDownloading ? (
+                    <>
+                      <div className="relative flex items-center justify-center w-5 h-5">
+                        <svg className="w-5 h-5 -rotate-90" viewBox="0 0 36 36">
+                          <circle cx="18" cy="18" r="14" stroke="rgba(255,255,255,0.3)" strokeWidth="3.5" fill="none" />
+                          <circle
+                            cx="18"
+                            cy="18"
+                            r="14"
+                            stroke="#ffffff"
+                            strokeWidth="3.5"
+                            fill="none"
+                            strokeDasharray="87.96"
+                            strokeDashoffset={87.96 - (87.96 * Math.min(100, Math.max(0, downloadPercent ?? 0))) / 100}
+                            strokeLinecap="round"
+                            className="transition-all duration-150 ease-out"
+                          />
+                        </svg>
+                      </div>
+                      <span className="text-xs font-bold tabular-nums whitespace-nowrap">
+                        {downloadPercent ?? 0}%
+                      </span>
+                    </>
+                  ) : (
+                    <Download size={18} />
+                  )}
+                </button>
 
                 {/* Botão de Compartilhar dentro do Slide */}
                 <div className="relative">
@@ -1898,6 +2025,44 @@ export default function ProjectDetail() {
           </div>
         );
       })()}
+      {/* Controle Discreto de Música de Fundo */}
+      {project?.backgroundMusicUrl && (
+        <motion.button
+          type="button"
+          onClick={toggleBgMusic}
+          initial={{ opacity: 0, y: 16, scale: 0.9 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.4, delay: 0.2 }}
+          className={`fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-2.5 rounded-full backdrop-blur-xl border shadow-lg transition-all duration-300 cursor-pointer active:scale-95 ${
+            isBgMusicPlaying
+              ? "bg-neutral-900/90 text-white border-white/15 hover:bg-neutral-900"
+              : "bg-white/95 text-neutral-900 border-neutral-200 hover:bg-white"
+          }`}
+          title={isBgMusicPlaying ? "Pausar música de fundo" : "Tocar música de fundo"}
+        >
+          <span className="relative flex items-center justify-center w-5 h-5">
+            {isBgMusicPlaying ? (
+              <Volume2 size={16} className="text-emerald-400" />
+            ) : (
+              <VolumeX size={16} className={bgMusicBlocked ? "text-purple-600 animate-pulse" : "text-neutral-500"} />
+            )}
+          </span>
+          <span className="text-xs font-semibold tracking-wide whitespace-nowrap">
+            {isBgMusicPlaying
+              ? "Música tocando"
+              : bgMusicBlocked
+              ? "Tocar música"
+              : "Música pausada"}
+          </span>
+          {isBgMusicPlaying && (
+            <span className="flex items-end gap-0.5 h-3 ml-0.5">
+              <span className="w-0.5 bg-emerald-400 rounded-full animate-[pulse_0.9s_ease-in-out_infinite] h-2" />
+              <span className="w-0.5 bg-emerald-400 rounded-full animate-[pulse_0.6s_ease-in-out_infinite] h-3" />
+              <span className="w-0.5 bg-emerald-400 rounded-full animate-[pulse_1.1s_ease-in-out_infinite] h-1.5" />
+            </span>
+          )}
+        </motion.button>
+      )}
     </div>
   );
 }

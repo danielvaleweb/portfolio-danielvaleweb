@@ -107,6 +107,11 @@ async function streamFetchBlob(
   const response = await fetch(targetUrl);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('text/html')) {
+    throw new Error('Resposta HTML inesperada ao tentar baixar arquivo');
+  }
+
   const contentLength = response.headers.get('content-length');
   const totalBytes = contentLength ? parseInt(contentLength, 10) : 0;
   let blob: Blob;
@@ -126,7 +131,14 @@ async function streamFetchBlob(
         onProgress(currentPct);
       }
     }
-    blob = new Blob(chunks, { type: response.headers.get('content-type') || 'video/mp4' });
+    const fallbackMime = cleanName.toLowerCase().endsWith('.png')
+      ? 'image/png'
+      : cleanName.toLowerCase().endsWith('.webp')
+      ? 'image/webp'
+      : (cleanName.toLowerCase().endsWith('.jpg') || cleanName.toLowerCase().endsWith('.jpeg'))
+      ? 'image/jpeg'
+      : 'application/octet-stream';
+    blob = new Blob(chunks, { type: contentType || fallbackMime });
     onProgress(100);
   } else {
     // Se não há stream de progresso nativo com tamanho prévio, simula avanços suaves
@@ -295,31 +307,25 @@ export async function triggerDownload(
 
   // No PC: tentativa via fetch/blob
   try {
-    const res = await fetch(info.url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const b = await res.blob();
-    const bUrl = URL.createObjectURL(b);
-    const a = document.createElement('a');
-    a.href = bUrl;
-    a.download = suggestedFilename || 'arquivo.mp4';
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(bUrl);
-      if (document.body.contains(a)) document.body.removeChild(a);
-    }, 4000);
+    await streamFetchBlob(info.url, suggestedFilename || 'arquivo', onProgress);
   } catch {
-    const fallbackName = suggestedFilename || 'arquivo.mp4';
+    const fallbackName = suggestedFilename || 'arquivo';
     const proxyUrl = `/api/download?url=${encodeURIComponent(info.url)}&name=${encodeURIComponent(fallbackName)}`;
-    const a = document.createElement('a');
-    a.href = proxyUrl;
-    a.setAttribute('download', fallbackName);
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      if (document.body.contains(a)) document.body.removeChild(a);
-    }, 3000);
+    try {
+      await streamFetchBlob(proxyUrl, fallbackName, onProgress);
+    } catch {
+      if (onProgress) onProgress(100);
+      const a = document.createElement('a');
+      a.href = info.url;
+      a.setAttribute('download', fallbackName);
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        if (document.body.contains(a)) document.body.removeChild(a);
+      }, 3000);
+    }
   }
 }
